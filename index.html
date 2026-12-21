@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DiffLens – Text Compare</title>
+<meta name="description" content="Side-by-side text comparison with All, Diffs and Same views. Runs entirely in your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f766e'/%3E%3Crect x='6' y='8' width='9' height='3' rx='1.5' fill='%23fff'/%3E%3Crect x='6' y='15' width='9' height='3' rx='1.5' fill='%23fde68a'/%3E%3Crect x='6' y='22' width='9' height='3' rx='1.5' fill='%23fff'/%3E%3Crect x='17' y='8' width='9' height='3' rx='1.5' fill='%23fff'/%3E%3Crect x='17' y='15' width='9' height='3' rx='1.5' fill='%23fb7185'/%3E%3Crect x='17' y='22' width='9' height='3' rx='1.5' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#f4f5f7; --panel:#ffffff; --ink:#1c2128; --muted:#667085; --line:#d9dce1;
+  --accent:#0f766e; --accent-soft:#d5efec;
+  --changed:#fff1c2; --changed-strong:#ffd45e;
+  --left-only:#ffe0e0; --left-strong:#ff9c9c;
+  --right-only:#d9f4e4; --right-strong:#79d6a0;
+  --gutter:#eceef2; --gutter-ink:#8a93a1; --current:#0f766e;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#14171c; --panel:#1b1f26; --ink:#e6e9ee; --muted:#8b94a3; --line:#2c323c;
+    --accent:#2dd4bf; --accent-soft:#12403c;
+    --changed:#4a3e12; --changed-strong:#8a6d12;
+    --left-only:#4a2024; --left-strong:#9b3a42;
+    --right-only:#173d2a; --right-strong:#2c7a52;
+    --gutter:#232831; --gutter-ink:#6c7686; --current:#2dd4bf;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#14171c; --panel:#1b1f26; --ink:#e6e9ee; --muted:#8b94a3; --line:#2c323c;
+  --accent:#2dd4bf; --accent-soft:#12403c;
+  --changed:#4a3e12; --changed-strong:#8a6d12;
+  --left-only:#4a2024; --left-strong:#9b3a42;
+  --right-only:#173d2a; --right-strong:#2c7a52;
+  --gutter:#232831; --gutter-ink:#6c7686; --current:#2dd4bf;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+
+/* top bar */
+.titlebar{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+.logo{width:22px;height:22px;border-radius:6px;background:var(--accent);display:grid;place-items:center}
+.logo i{display:block;width:10px;height:2px;background:#fff;box-shadow:0 4px 0 #fde68a,0 8px 0 #fff;margin:-4px 0}
+.titlebar h1{font-size:14px;margin:0;font-weight:650;letter-spacing:.01em}
+.titlebar .sub{color:var(--muted)}
+.spacer{flex:1}
+
+.toolbar{display:flex;flex-wrap:wrap;align-items:stretch;gap:2px;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+.tb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:58px;padding:5px 8px;border:1px solid transparent;border-radius:6px;background:none;cursor:pointer;color:var(--ink)}
+.tb svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tb span{font-size:11.5px}
+.tb:hover{background:var(--gutter)}
+.tb[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent)}
+.tb:disabled{opacity:.4;cursor:default}
+.tb:focus-visible,.pathbar button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.sep{width:1px;background:var(--line);margin:4px 6px}
+.opts{display:flex;flex-direction:column;justify-content:center;gap:4px;padding:0 8px;font-size:12px;color:var(--muted)}
+.opts label{display:flex;align-items:center;gap:6px}
+.opts select{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:1px 4px}
+
+/* path bars */
+.pathrow{display:grid;grid-template-columns:1fr 1fr;gap:0;background:var(--panel);border-bottom:1px solid var(--line)}
+.pathbar{display:flex;gap:4px;padding:6px 8px;align-items:center}
+.pathbar + .pathbar{border-left:1px solid var(--line)}
+.pathbar input[type=text]{flex:1;min-width:0;padding:4px 8px;border:1px solid var(--line);border-radius:5px;background:var(--bg)}
+.pathbar button{border:1px solid var(--line);background:var(--panel);border-radius:5px;padding:3px 8px;cursor:pointer}
+.pathbar button:hover{background:var(--gutter)}
+
+/* workspace */
+.work{flex:1;min-height:0;display:flex;position:relative}
+.panes{flex:1;min-width:0;display:grid;grid-template-columns:1fr 34px 1fr}
+.pane{position:relative;min-width:0;overflow:auto;background:var(--panel);font-family:var(--mono);font-size:12.5px;tab-size:4}
+.gut{position:relative;overflow:hidden;background:var(--gutter);border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.gslice{position:absolute;left:0;right:0;top:0}
+.gb{position:absolute;left:0;right:0;height:20px;display:flex;gap:2px;justify-content:center;align-items:center}
+.gb button{width:15px;height:16px;padding:0;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--muted);cursor:pointer;font:700 11px/1 system-ui;display:grid;place-items:center;opacity:.55;transition:opacity .12s,background .12s,color .12s}
+.gb button:hover,.gb.cur button{opacity:1}
+.gb button:hover{background:var(--accent);border-color:var(--accent);color:#fff}
+.gb.cur button{border-color:var(--accent);color:var(--accent)}
+body.editing .gut{visibility:hidden}
+.row:hover .tx{filter:brightness(.97)}
+.pane.drop::after{content:"Drop file to load";position:absolute;inset:0;display:grid;place-items:center;font:600 15px system-ui;color:var(--accent);background:color-mix(in srgb,var(--accent-soft) 85%,transparent);pointer-events:none;position:sticky;left:0;top:0;height:100%;margin-top:-100%}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg)}
+.seg .tb{border-radius:0;border:0;min-width:64px;position:relative}
+.seg .tb + .tb{border-left:1px solid var(--line)}
+.seg .tb[aria-pressed="true"]{background:var(--accent);color:#fff}
+.cnt{font-style:normal;font-size:10.5px;line-height:1;padding:2px 6px;border-radius:9px;background:color-mix(in srgb,currentColor 14%,transparent);font-variant-numeric:tabular-nums}
+.tb .lbl{display:flex;align-items:center;gap:5px;font-size:11.5px}
+.meta{font-size:11px;color:var(--muted);white-space:nowrap;padding:0 4px;font-variant-numeric:tabular-nums}
+.toast{position:fixed;left:50%;bottom:46px;transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;z-index:50;max-width:90vw}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.help{position:absolute;right:12px;top:48px;z-index:40;width:310px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:12px 14px;display:none}
+.help.show{display:block}
+.help h2{font-size:12px;margin:0 0 8px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.help div{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+.legend{display:flex;gap:10px;align-items:center;padding:0 6px;font-size:11.5px;color:var(--muted)}
+.row.cur .tx{box-shadow:inset 3px 0 0 var(--current)}
+.pane::-webkit-scrollbar{width:12px;height:12px}
+.pane::-webkit-scrollbar-thumb{background:var(--line);border-radius:6px;border:3px solid var(--panel)}
+.inner{position:relative}
+.slice{position:absolute;left:0;right:0;min-width:100%}
+.row{display:flex;height:20px;line-height:20px;white-space:pre;min-width:max-content;cursor:default}
+.row .ln{position:sticky;left:0;z-index:1;flex:0 0 54px;text-align:right;padding-right:8px;color:var(--gutter-ink);background:var(--gutter);user-select:none}
+.row .tx{flex:1;padding:0 10px}
+.row.pad .tx{background:repeating-linear-gradient(135deg,transparent 0 5px,color-mix(in srgb,var(--line) 70%,transparent) 5px 6px)}
+.row.diff .tx{background:var(--changed)}
+.row.diff mark{background:var(--changed-strong);color:inherit;border-radius:2px}
+.row.left .tx{background:var(--left-only)}
+.row.right .tx{background:var(--right-only)}
+.row.diff.cur .ln,.row.left.cur .ln,.row.right.cur .ln{box-shadow:inset 3px 0 0 var(--current)}
+.row.cur{outline:1px solid color-mix(in srgb,var(--current) 55%,transparent);outline-offset:-1px}
+.row .tx{border-left:1px solid transparent}
+
+.editor{display:none;width:100%;height:100%;border:0;resize:none;padding:8px 10px;background:var(--panel);color:var(--ink);font:12.5px/20px var(--mono);tab-size:4;white-space:pre;overflow:auto}
+.editor:focus{outline:none;box-shadow:inset 0 0 0 2px var(--accent-soft)}
+body.editing .editor{display:block}
+body.editing .pane .inner{display:none}
+body.editing .pane{overflow:hidden}
+body.editing .overview{visibility:hidden}
+.pane.drop{box-shadow:inset 0 0 0 3px var(--accent)}
+
+.overview{flex:0 0 14px;position:relative;background:var(--gutter);border-left:1px solid var(--line);cursor:pointer}
+.overview b{position:absolute;left:2px;right:2px;min-height:3px;border-radius:1px}
+.overview b.diff{background:var(--changed-strong)}
+.overview b.left{background:var(--left-strong)}
+.overview b.right{background:var(--right-strong)}
+.overview b.cur{outline:2px solid var(--current)}
+.overview .vp{position:absolute;left:0;right:0;background:color-mix(in srgb,var(--ink) 12%,transparent);pointer-events:none}
+
+.empty{position:absolute;inset:0;display:none;place-items:center;text-align:center;color:var(--muted);pointer-events:none;padding:20px}
+.empty.show{display:grid}
+
+.status{display:flex;gap:16px;align-items:center;padding:4px 12px;background:var(--panel);border-top:1px solid var(--line);color:var(--muted);font-size:12px;flex-wrap:wrap}
+.status strong{color:var(--ink);font-weight:600}
+.dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+kbd{font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--bg)}
+
+@media (max-width:760px){
+  .panes,.pathrow{grid-template-columns:1fr}
+  .gut{display:none}
+  #paneR{border-top:1px solid var(--line)}
+  .pathbar + .pathbar{border-left:0}
+  .tb{min-width:48px;padding:4px 6px}
+  .hide-sm{display:none}
+}
+</style>
+</head>
+<body class="editing">
+
+<div class="titlebar">
+  <div class="logo" aria-hidden="true"><i></i></div>
+  <h1>DiffLens</h1><span class="sub">Text Compare</span>
+  <div class="spacer"></div>
+  <button class="tb" id="helpBtn" style="min-width:0;flex-direction:row;gap:6px" title="Keyboard shortcuts (?)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5M12 17h.01"/></svg><span class="hide-sm">Shortcuts</span></button>
+  <button class="tb" id="theme" style="min-width:0;flex-direction:row;gap:6px" title="Toggle light / dark"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span class="hide-sm">Theme</span></button>
+</div>
+
+<div class="toolbar" role="toolbar" aria-label="Compare tools">
+  <button class="tb" id="mEdit" aria-pressed="true" title="Edit text (E)"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>Edit</span></button>
+  <button class="tb" id="mCompare" aria-pressed="false" title="Compare (Ctrl+Enter)"><svg viewBox="0 0 24 24"><path d="M8 3v18M16 3v18M3 8l5-5 5 5M21 16l-5 5-5-5" /></svg><span>Compare</span></button>
+  <div class="sep"></div>
+  <div class="seg" role="group" aria-label="View">
+  <button class="tb" id="vAll" data-view="all" aria-pressed="true" title="Show all lines (1)"><svg viewBox="0 0 24 24"><path d="M12 4v16M5.6 7.5l12.8 9M18.4 7.5l-12.8 9"/></svg><span class="lbl">All <em class="cnt" id="cAll">0</em></span></button>
+  <button class="tb" id="vDiffs" data-view="diffs" aria-pressed="false" title="Show only differences (2)"><svg viewBox="0 0 24 24"><path d="M5 9h14M5 15h14M8 4l-2 16M18 4l-2 16"/></svg><span class="lbl">Diffs <em class="cnt" id="cDiffs">0</em></span></button>
+  <button class="tb" id="vSame" data-view="same" aria-pressed="false" title="Show only matching lines (3)"><svg viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></svg><span class="lbl">Same <em class="cnt" id="cSame">0</em></span></button>
+  </div>
+  <div class="sep"></div>
+  <button class="tb" id="prev" title="Previous section (Shift+F7 / ↑)"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg><span>Prev</span></button>
+  <button class="tb" id="next" title="Next section (F7 / ↓)"><svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg><span>Next</span></button>
+  <button class="tb" id="copyR" title="Copy this section left → right"><svg viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></svg><span>Copy →</span></button>
+  <button class="tb" id="copyL" title="Copy this section right → left"><svg viewBox="0 0 24 24"><path d="M20 12H4M10 6l-6 6 6 6"/></svg><span>← Copy</span></button>
+  <div class="sep"></div>
+  <button class="tb" id="swap" title="Swap sides"><svg viewBox="0 0 24 24"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg><span>Swap</span></button>
+  <button class="tb" id="reload" title="Re-run comparison"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg><span>Reload</span></button>
+  <div class="sep"></div>
+  <div class="opts">
+    <label>Whitespace
+      <select id="ws"><option value="none">Compare</option><option value="trim">Ignore edges</option><option value="all">Ignore all</option></select>
+    </label>
+    <label><input type="checkbox" id="ic"> Ignore case</label>
+  </div>
+</div>
+
+<div class="pathrow">
+  <div class="pathbar">
+    <input type="text" id="nameL" placeholder="Left file name" aria-label="Left file name" value="left.txt">
+    <span class="meta" id="metaL"></span>
+    <button id="openL">Open…</button><button id="saveL" title="Download left text">Save</button><button id="clearL" title="Clear left">Clear</button>
+  </div>
+  <div class="pathbar">
+    <input type="text" id="nameR" placeholder="Right file name" aria-label="Right file name" value="right.txt">
+    <span class="meta" id="metaR"></span>
+    <button id="openR">Open…</button><button id="saveR" title="Download right text">Save</button><button id="clearR" title="Clear right">Clear</button>
+  </div>
+</div>
+<input type="file" id="fileL" hidden><input type="file" id="fileR" hidden>
+
+<div class="work">
+  <div class="panes">
+    <div class="pane" id="paneL" data-side="L">
+      <textarea class="editor" id="edL" spellcheck="false" placeholder="Paste or type text here, or drop a file…"></textarea>
+      <div class="inner" id="innerL"><div class="slice" id="sliceL"></div></div>
+    </div>
+    <div class="gut" id="gut" aria-label="Copy section"><div class="gslice" id="gslice"></div></div>
+    <div class="pane" id="paneR" data-side="R">
+      <textarea class="editor" id="edR" spellcheck="false" placeholder="Paste or type text here, or drop a file…"></textarea>
+      <div class="inner" id="innerR"><div class="slice" id="sliceR"></div></div>
+    </div>
+  </div>
+  <div class="overview" id="overview" title="Click to jump"><div class="vp" id="vp"></div></div>
+  <div class="empty" id="empty"><div id="emptyMsg"></div></div>
+</div>
+
+<div class="status" id="status">
+  <span id="sView"><strong>All</strong></span>
+  <span><i class="dot" style="background:var(--changed-strong)"></i>Changed <strong id="sChanged">0</strong></span>
+  <span><i class="dot" style="background:var(--left-strong)"></i>Left only <strong id="sLeft">0</strong></span>
+  <span><i class="dot" style="background:var(--right-strong)"></i>Right only <strong id="sRight">0</strong></span>
+  <span>Same <strong id="sSame">0</strong></span>
+  <span id="sSection"></span>
+  <span class="spacer"></span>
+  <span class="hide-sm"><kbd>F7</kbd> next · <kbd>Shift</kbd>+<kbd>F7</kbd> prev · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> compare</span>
+  <span id="sTime"></span>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="help" id="help" role="dialog" aria-label="Keyboard shortcuts">
+  <h2>Shortcuts</h2>
+  <div><span>Next section</span><span><kbd>F7</kbd> <kbd>Alt</kbd>+<kbd>↓</kbd></span></div>
+  <div><span>Previous section</span><span><kbd>Shift</kbd>+<kbd>F7</kbd> <kbd>Alt</kbd>+<kbd>↑</kbd></span></div>
+  <div><span>Compare / Edit</span><span><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span></div>
+  <div><span>All / Diffs / Same</span><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span></div>
+  <div><span>Copy section →</span><span><kbd>Alt</kbd>+<kbd>→</kbd></span></div>
+  <div><span>Copy section ←</span><span><kbd>Alt</kbd>+<kbd>←</kbd></span></div>
+  <div><span>This panel</span><span><kbd>?</kbd></span></div>
+</div>
+
+<script src="diff.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
