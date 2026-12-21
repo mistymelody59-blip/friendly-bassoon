@@ -451,4 +451,10 @@
   syncModeButtons();
   updateStatus();
   updateMeta();
+
+  window.DiffLensApp = {
+    state, lineHtml, toast, options,
+    ensureCompared() { if (state.mode !== 'compare') setMode('compare'); return state; },
+    names: () => [$('nameL').value || 'Left', $('nameR').value || 'Right'],
+  };
 })();
