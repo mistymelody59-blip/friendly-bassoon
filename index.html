@@ -169,12 +169,19 @@ kbd{font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;b
 .dlg .hint{color:var(--muted);font-size:12px}
 @media (max-width:640px){.dlg .cols,.dlg .row2{grid-template-columns:1fr}}
 </style>
+<link rel="stylesheet" href="tools.css">
 </head>
 <body class="editing">
 
 <div class="titlebar">
   <div class="logo" aria-hidden="true"><i></i></div>
-  <h1>DiffLens</h1><span class="sub">Text Compare</span>
+  <h1>DiffLens</h1>
+  <nav class="modes" id="modes" aria-label="Tools">
+    <button data-mode="compare" aria-pressed="true">Compare</button>
+    <button data-mode="json" aria-pressed="false">JSON</button>
+    <button data-mode="xml" aria-pressed="false">XML</button>
+    <button data-mode="plsql" aria-pressed="false">PL/SQL Unwrap</button>
+  </nav>
   <div class="spacer"></div>
   <button class="tb" id="helpBtn" style="min-width:0;flex-direction:row;gap:6px" title="Keyboard shortcuts (?)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5M12 17h.01"/></svg><span class="hide-sm">Shortcuts</span></button>
   <button class="tb" id="theme" style="min-width:0;flex-direction:row;gap:6px" title="Toggle light / dark"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span class="hide-sm">Theme</span></button>
@@ -300,6 +307,8 @@ kbd{font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;b
   </div>
 </div>
 
+<section id="tools" aria-label="Formatting tools"></section>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="help" id="help" role="dialog" aria-label="Keyboard shortcuts">
   <h2>Shortcuts</h2>
@@ -313,7 +322,9 @@ kbd{font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;b
 </div>
 
 <script src="diff.js"></script>
+<script src="formatters.js"></script>
 <script src="app.js"></script>
 <script src="report.js"></script>
+<script src="tools.js"></script>
 </body>
 </html>

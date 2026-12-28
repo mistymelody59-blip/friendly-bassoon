@@ -401,6 +401,7 @@
   } catch (_) {}
 
   document.addEventListener('keydown', (e) => {
+    if (document.body.classList.contains('tools-mode')) return;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName || ''));
     if (e.key === 'F7') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
     else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); setMode(state.mode === 'edit' ? 'compare' : 'edit'); }
@@ -454,6 +455,13 @@
 
   window.DiffLensApp = {
     state, lineHtml, toast, options,
+    refresh() { if (state.mode === 'compare') { renderPanes(); renderOverview(); } },
+    loadText(side, text, name) {
+      $('name' + side).value = name || (side === 'L' ? 'left.txt' : 'right.txt');
+      if (state.mode === 'edit') $('ed' + side).value = text;
+      else { state[side] = DiffCore.splitLines(text); runCompare(false); }
+      updateMeta();
+    },
     ensureCompared() { if (state.mode !== 'compare') setMode('compare'); return state; },
     names: () => [$('nameL').value || 'Left', $('nameR').value || 'Right'],
   };
