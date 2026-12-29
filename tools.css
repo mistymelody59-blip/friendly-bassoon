@@ -114,3 +114,24 @@ body.tools-mode #tools{display:flex}
 .enc-box{flex:1;min-height:220px;width:100%;resize:none;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:12.5px/1.6 var(--mono);color:var(--ink);background:var(--panel);overflow-wrap:anywhere}
 .enc-box[readonly]{background:color-mix(in srgb,var(--gutter) 35%,var(--panel))}
 .enc-box:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+
+/* ---------- PL/SQL IDE ---------- */
+.ide-bar{display:flex;flex-wrap:wrap;gap:6px}
+.ide{flex:1;min-height:420px;display:grid;grid-template-columns:260px 1fr;gap:12px}
+.ide aside{overflow:auto;min-height:0;font-size:12.5px;color:var(--muted)}
+.ide aside h3{margin:8px 0 4px;font-size:12px}
+.ide aside button{display:block;width:100%;text-align:left;border:0;background:none;padding:3px 6px;border-radius:4px;cursor:pointer;color:var(--ink);overflow-wrap:anywhere}
+.ide aside button:hover{background:var(--gutter)}
+.ide aside .p-error{color:var(--diff-ink)}
+.ide aside .p-warn{color:var(--warn-ink)}
+.ide-ed{display:flex;min-width:0;min-height:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.ide-nums{margin:0;min-width:46px;padding:8px 8px 30px;overflow:hidden;text-align:right;background:var(--gutter);color:var(--gutter-ink);font:13px/20px var(--mono)}
+.ide-code{position:relative;flex:1;min-width:0}
+.ide-code pre,.ide-code textarea{position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;padding:8px 10px;font:13px/20px var(--mono);white-space:pre;tab-size:4;letter-spacing:0}
+.ide-code pre{overflow:hidden;pointer-events:none;color:var(--ink)}
+.ide-code textarea{resize:none;overflow:auto;background:transparent;color:transparent;caret-color:var(--ink);outline:0}
+.h-kw{color:var(--accent)}
+.h-str{color:var(--diff-ink)}
+.h-com{color:var(--muted)}
+.h-num{color:var(--warn-ink)}
+@media (max-width:860px){.ide{grid-template-columns:1fr;grid-template-rows:420px auto}.ide-ed{order:-1}}
