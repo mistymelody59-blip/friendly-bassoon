@@ -109,3 +109,8 @@ body.tools-mode #tools{display:flex}
   .t-status{padding-bottom:8px}
 }
 .t-opts label[hidden],.t-caution[hidden]{display:none}
+
+/* ---------- Text <-> Binary / Base64 / Hex ---------- */
+.enc-box{flex:1;min-height:220px;width:100%;resize:none;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:12.5px/1.6 var(--mono);color:var(--ink);background:var(--panel);overflow-wrap:anywhere}
+.enc-box[readonly]{background:color-mix(in srgb,var(--gutter) 35%,var(--panel))}
+.enc-box:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
