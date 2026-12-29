@@ -427,6 +427,7 @@
     try { localStorage.setItem('difflens-theme', root.dataset.theme); } catch (_) {}
   };
   try { const t = localStorage.getItem('difflens-theme'); if (t) document.documentElement.dataset.theme = t; } catch (_) {}
+  if (!document.documentElement.dataset.theme) document.documentElement.dataset.theme = 'dark'; // terminal look by default
 
   /* sample data so the first visit is instantly useful */
   $('edL').value = [

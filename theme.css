@@ -1,0 +1,31 @@
+/* Terminal theme. Loaded last, so it overrides the base tokens. */
+:root:root{color-scheme:dark;--bg:#161616;--panel:#1e1e1e;--ink:#dbe5db;--muted:#8fa08f;--line:#383838;--accent:#32d74b;--accent-soft:#173a1f;--on-accent:#07210d;--gutter:#272727;--gutter-ink:#758475;--diff-ink:#ff8a80;--mono:"SF Mono",Menlo,Monaco,"JetBrains Mono",Consolas,monospace}
+:root:root[data-theme="light"]{color-scheme:light;--bg:#ececec;--panel:#fff;--ink:#1d1f1d;--muted:#5d665d;--line:#cfd3cf;--accent:#137a2b;--accent-soft:#dcf2e0;--on-accent:#fff;--gutter:#f1f2f1;--gutter-ink:#7d877d;--diff-ink:#c4261d}
+body,button,select,input,textarea{font-family:var(--mono)}
+.titlebar{background:var(--gutter)}
+.titlebar::before{content:"";width:12px;height:12px;border-radius:50%;background:#ff5f57;box-shadow:20px 0 #febc2e,40px 0 #28c840;margin-right:40px}
+.logo{display:none}
+.titlebar h1::before{content:"~/";color:var(--accent)}
+.t-head h2::before{content:"$ ";color:var(--accent)}
+.modes button[aria-pressed="true"],.t-seg button[aria-pressed="true"],.seg .tb[aria-pressed="true"],.t-col button.primary,.dlg footer button.primary{background:var(--accent);color:var(--on-accent)}
+
+/* API document */
+.ad-bar{display:flex;flex-wrap:wrap;gap:6px}
+.ad-bar input[type=search]{flex:1;min-width:160px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+.ad{flex:1;min-height:420px;display:flex;gap:12px}
+.ad nav{flex:0 0 240px;overflow:auto}
+.ad nav button{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 8px;cursor:pointer;border-radius:5px}
+.ad nav button:hover{background:var(--accent-soft)}
+.ad textarea{flex:1;min-width:0;resize:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px}
+.ad textarea[hidden]{display:none}
+.editing-doc .ad nav{display:none}
+.ad article{flex:1;min-width:0;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 24px 40px;line-height:1.6}
+.ad h2{font-size:16px;border-top:1px solid var(--line);padding-top:18px;margin-top:28px}
+.ad h2::before{content:"# ";color:var(--accent)}
+.ad table{display:block;overflow-x:auto;border-collapse:collapse}
+.ad td,.ad th{border:1px solid var(--line);padding:5px 10px;text-align:left}
+.ad-m{color:var(--accent)}
+.ad-code{position:relative}
+.ad-code pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto}
+.ad-code button{position:absolute;right:8px;top:8px;background:var(--gutter);border:1px solid var(--line);border-radius:5px;cursor:pointer}
+@media (max-width:760px){.ad{flex-direction:column}.ad nav{flex:none;max-height:150px}.ad article,.ad textarea{flex:none;height:480px}}
