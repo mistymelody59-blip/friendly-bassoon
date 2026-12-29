@@ -144,3 +144,4 @@ body.tools-mode #tools{display:flex}
 .d-wrap{position:relative;flex:1;min-height:420px;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
 .d-wrap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .d-wrap textarea{position:absolute;min-width:200px;height:80px;background:transparent;color:var(--ink);border:1px dashed var(--accent);font:20px/26px system-ui,sans-serif;outline:0}
+.d-bar label{display:flex;gap:4px;align-items:center;color:var(--muted);font-size:12px}.d-bar select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:3px}
