@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const App = window.DiffLensApp, F = window.Formatters;
   const root = $('tools');
-  const MODES = ['compare', 'json', 'xml', 'plsql', 'image'];
+  const MODES = ['compare', 'json', 'xml', 'plsql', 'image', 'notes'];
 
   /* ---------- persisted options ---------- */
   const store = (() => {
