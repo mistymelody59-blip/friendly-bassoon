@@ -135,3 +135,12 @@ body.tools-mode #tools{display:flex}
 .h-com{color:var(--muted)}
 .h-num{color:var(--warn-ink)}
 @media (max-width:860px){.ide{grid-template-columns:1fr;grid-template-rows:420px auto}.ide-ed{order:-1}}
+
+/* ---------- Draw ---------- */
+.d-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.d-tools{flex-wrap:wrap}
+.d-color{width:22px;height:22px;margin-right:4px;border-radius:50%;border:2px solid var(--panel);cursor:pointer;vertical-align:middle}
+.d-color[aria-pressed="true"]{box-shadow:0 0 0 2px var(--accent)}
+.d-wrap{position:relative;flex:1;min-height:420px;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.d-wrap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.d-wrap textarea{position:absolute;min-width:200px;height:80px;background:transparent;color:var(--ink);border:1px dashed var(--accent);font:20px/26px system-ui,sans-serif;outline:0}
