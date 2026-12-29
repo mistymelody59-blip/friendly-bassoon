@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const App = window.DiffLensApp, F = window.Formatters;
   const root = $('tools');
-  const MODES = ['compare', 'json', 'xml', 'plsql'];
+  const MODES = ['compare', 'json', 'xml', 'plsql', 'image'];
 
   /* ---------- persisted options ---------- */
   const store = (() => {
@@ -65,13 +65,35 @@
       },
     },
     plsql: {
-      title: 'PL/SQL Unwrap',
-      blurb: 'Paste Oracle wrapped code (10g and later) to recover readable source. Several wrapped blocks in one paste work too.',
-      placeholder: 'Paste wrapped code, for example:\nCREATE OR REPLACE PACKAGE BODY my_pkg wrapped\na000000\n…\n\nor drop a .plb / .sql file here.',
-      lower: true,
+      title: 'PL/SQL Wrap & Unwrap',
+      dir: true, lower: true,
+      blurb: '',
+      placeholder: '',
       out: { name: 'unwrapped', ext: 'sql', mime: 'text/plain' },
-      note: 'Only unwrap code you own or are allowed to access.',
+      variants: {
+        unwrap: {
+          title: 'PL/SQL Unwrap',
+          blurb: 'Paste Oracle wrapped code (10g and later) to recover readable source. Several wrapped blocks in one paste work too.',
+          placeholder: 'Paste wrapped code, for example:\nCREATE OR REPLACE PACKAGE BODY my_pkg wrapped\na000000\n…\n\nor drop a .plb / .sql file here.',
+          note: 'Only unwrap code you own or are allowed to access.',
+        },
+        wrap: {
+          title: 'PL/SQL Wrap',
+          blurb: 'Turn readable PL/SQL into wrapped code so the source is hidden in the database. Packages, procedures, functions and types are wrapped; everything else is left as it is.',
+          placeholder: 'Paste PL/SQL source, for example:\nCREATE OR REPLACE PACKAGE BODY my_pkg AS\n  …\nEND my_pkg;\n/\n\nor drop a .sql file here.',
+          note: 'Wrapping hides code. It is not encryption.',
+          caution: "Experimental: this follows the published wrapped-code layout, but it has not been tested against an Oracle server. Compile the result in a development database first. For production, use Oracle's own wrap utility or DBMS_DDL.",
+        },
+      },
       async run(src, o) {
+        if (o.dir === 'wrap') {
+          const r = await F.plsql.wrap(src, { stripComments: o.strip });
+          if (!r.units && !r.errors.length) return { error: "Nothing to wrap. Paste a CREATE statement for a package, package body, procedure, function or type. Triggers and other objects can't be wrapped." };
+          if (!r.units) return { error: r.errors.join('\n') };
+          const back = await F.plsql.unwrap(r.text, {});
+          const checked = back.units === r.units && !back.errors.length;
+          return { text: r.text, label: 'Wrapped ' + r.units + ' block' + (r.units === 1 ? '' : 's') + (checked ? ' · self-check passed' : ''), warn: r.errors.length ? r.errors.join('\n') : '' };
+        }
         const r = await F.plsql.unwrap(src, { lowercase: o.lower });
         if (!r.units && !r.errors.length) return { error: "No wrapped code found. Look for a line such as 'CREATE OR REPLACE PACKAGE BODY name wrapped'." };
         if (!r.units) return { error: r.errors.join('\n') };
@@ -114,6 +136,8 @@
         indent: store.get(id + '.indent', '2'),
         sort: store.get(id + '.sort', false),
         lower: store.get(id + '.lower', false),
+        strip: store.get(id + '.strip', true),
+        dir: store.get(id + '.dir', 'unwrap'),
       },
       result: '', token: 0, timer: 0,
     };
@@ -122,11 +146,14 @@
     el.dataset.tool = id;
     el.innerHTML =
       '<div class="t-head"><div><h2>' + t.title + '</h2><p>' + t.blurb + '</p></div><div class="t-opts">' +
+      (t.dir ? '<div class="t-seg" role="group" aria-label="Direction"><button data-dir="unwrap">Unwrap</button><button data-dir="wrap">Wrap</button></div>' : '') +
       (t.modes ? '<div class="t-seg" role="group" aria-label="Mode"><button data-mode="beautify">Beautify</button><button data-mode="minify">Minify</button></div>' : '') +
       (t.indent ? '<label>Indent <select data-opt="indent"><option value="2">2 spaces</option><option value="4">4 spaces</option><option value="tab">Tab</option></select></label>' : '') +
       (t.sort ? '<label><input type="checkbox" data-opt="sort"> Sort keys</label>' : '') +
-      (t.lower ? '<label><input type="checkbox" data-opt="lower"> Lowercase code (keeps \'strings\')</label>' : '') +
+      (t.lower ? '<label data-for="unwrap"><input type="checkbox" data-opt="lower"> Lowercase code (keeps \'strings\')</label>' : '') +
+      (t.dir ? '<label data-for="wrap"><input type="checkbox" data-opt="strip"> Remove comments</label>' : '') +
       '<label><input type="checkbox" data-opt="nums"> Line numbers</label></div></div>' +
+      (t.dir ? '<div class="banner warn t-caution" hidden><span></span></div>' : '') +
       '<div class="t-cols">' +
       '<section class="t-col"><header><h3>Input</h3>' +
       '<button data-a="open">Open file…</button>' + (t.sample ? '<button data-a="sample">Sample</button>' : '') + '<button data-a="clear">Clear</button>' +
@@ -135,13 +162,13 @@
       '<button class="primary" data-a="copy" disabled>Copy</button><button data-a="download" disabled>Download</button>' +
       '<span class="grp">Send to Compare <button data-a="toL" disabled title="Put the result in the left pane">Left</button><button data-a="toR" disabled title="Put the result in the right pane">Right</button></span>' +
       '</header><div class="banner warn" hidden><span></span></div><div class="ed-out"></div></section></div>' +
-      '<div class="t-status"><span class="chip">Waiting for input</span><span class="t-info"></span>' + (t.note ? '<span class="t-note">' + t.note + '</span>' : '') + '</div>';
+      '<div class="t-status"><span class="chip">Waiting for input</span><span class="t-info"></span>' + ((t.note || t.variants) ? '<span class="t-note">' + (t.note || '') + '</span>' : '') + '</div>';
     root.appendChild(el);
 
     s.el = el;
     s.inp = makeEditor(el.querySelector('.ed-in'), false, t.placeholder);
     s.out = makeEditor(el.querySelector('.ed-out'), true);
-        s.warn = el.querySelector('.banner.warn');
+        s.warn = el.querySelector('.t-col .banner.warn');
     s.chip = el.querySelector('.chip');
     s.info = el.querySelector('.t-info');
     s.file = el.querySelector('input[type=file]');
@@ -151,6 +178,10 @@
     const setPressed = () => el.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === s.opts.mode));
     setPressed();
     el.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { s.opts.mode = b.dataset.mode; store.set(id + '.mode', s.opts.mode); setPressed(); run(s, true); }));
+    const setDir = () => el.querySelectorAll('[data-dir]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.dir === s.opts.dir));
+    el.querySelectorAll('[data-dir]').forEach((b) => (b.onclick = () => {
+      s.opts.dir = b.dataset.dir; store.set(id + '.dir', s.opts.dir); setDir(); applyVariant(s); run(s, true);
+    }));
     el.querySelectorAll('[data-opt]').forEach((c) => {
       const k = c.dataset.opt;
       if (k === 'nums') return;
@@ -177,8 +208,26 @@
     el.querySelector('[data-a=download]').onclick = () => download(s);
     el.querySelector('[data-a=toL]').onclick = () => sendToCompare(s, 'L');
     el.querySelector('[data-a=toR]').onclick = () => sendToCompare(s, 'R');
+    setDir();
+    applyVariant(s);
     applyNums();
     return s;
+  }
+
+  /* tools with two directions (PL/SQL) swap their texts when the direction changes */
+  function applyVariant(s) {
+    const t = s.t;
+    if (!t.variants) return;
+    const v = t.variants[s.opts.dir];
+    const el = s.el;
+    el.querySelector('h2').textContent = v.title;
+    el.querySelector('.t-head p').textContent = v.blurb;
+    s.inp.el.placeholder = v.placeholder;
+    const note = el.querySelector('.t-note');
+    if (note) note.textContent = v.note || '';
+    const c = el.querySelector('.t-caution');
+    if (c) { c.hidden = !v.caution; c.querySelector('span').textContent = v.caution || ''; }
+    el.querySelectorAll('[data-for]').forEach((l) => { l.hidden = l.dataset.for !== s.opts.dir; });
   }
 
   /* line numbers are shared across tools */
@@ -186,6 +235,7 @@
     const on = store.get('nums', true);
     for (const id in panels) {
       const s = panels[id];
+      if (s.custom) continue;
       s.inp.host.classList.toggle('nonums', !on);
       s.out.host.classList.toggle('nonums', !on);
       const cb = s.el.querySelector('[data-opt=nums]');
@@ -221,10 +271,10 @@
     banner.querySelector('button').hidden = r.pos === undefined;
     s.inp.host.classList.toggle('bad', !!r.error);
     s.warn.hidden = !r.warn;
-    s.warn.querySelector('span').textContent = r.warn ? 'Some blocks could not be unwrapped:\n' + r.warn : '';
+    s.warn.querySelector('span').textContent = r.warn ? 'Some blocks could not be ' + (s.opts.dir === 'wrap' ? 'wrapped' : 'unwrapped') + ':\n' + r.warn : '';
     for (const a of ['copy', 'download', 'toL', 'toR']) s.el.querySelector('[data-a=' + a + ']').disabled = !hasOut;
     if (r.empty) { s.chip.className = 'chip'; s.chip.textContent = 'Waiting for input'; s.info.textContent = ''; }
-    else if (r.error) { s.chip.className = 'chip bad'; s.chip.textContent = s.id === 'plsql' ? 'Cannot unwrap' : 'Invalid ' + s.id.toUpperCase(); s.info.textContent = ''; }
+    else if (r.error) { s.chip.className = 'chip bad'; s.chip.textContent = s.id === 'plsql' ? (s.opts.dir === 'wrap' ? 'Cannot wrap' : 'Cannot unwrap') : 'Invalid ' + s.id.toUpperCase(); s.info.textContent = ''; }
     else {
       s.chip.className = 'chip ok'; s.chip.textContent = '✓ ' + r.label;
       s.info.textContent = countLines(r.text).toLocaleString() + ' lines · ' + fmtBytes(new Blob([r.text]).size) +
@@ -258,8 +308,11 @@
   }
   function outName(s) {
     const o = s.t.out;
-    const base = s.id === 'plsql' && s.fileName ? s.fileName.replace(/\.[^.]+$/, '') + '-unwrapped' : (s.opts.mode === 'minify' ? 'minified' : o.name);
-    return base + '.' + o.ext;
+    if (s.id === 'plsql') {
+      const stem = s.fileName ? s.fileName.replace(/\.[^.]+$/, '') : '';
+      return s.opts.dir === 'wrap' ? (stem ? stem + '-wrapped' : 'wrapped') + '.plb' : (stem ? stem + '-unwrapped' : 'unwrapped') + '.sql';
+    }
+    return (s.opts.mode === 'minify' ? 'minified' : o.name) + '.' + o.ext;
   }
   function download(s) {
     const a = document.createElement('a');
@@ -283,15 +336,30 @@
     for (const id in panels) panels[id].el.classList.toggle('active', id === mode);
     if (mode === 'compare') { document.title = 'DiffLens – Text Compare'; App.refresh(); }
     else {
-      document.title = TOOLS[mode].title + ' – DiffLens';
       const s = panels[mode];
-      s.inp.refreshGutter(); s.out.refreshGutter();
-      if (!s.inp.el.value) s.inp.el.focus();
+      if (!s) { go('compare', fromHash); return; }
+      document.title = (s.custom ? s.title : TOOLS[mode].title) + ' – DiffLens';
+      if (s.custom) { if (s.onShow) s.onShow(); }
+      else {
+        s.inp.refreshGutter(); s.out.refreshGutter();
+        if (!s.inp.el.value) s.inp.el.focus();
+      }
     }
     if (!fromHash && location.hash.slice(1) !== mode) history.pushState(null, '', '#' + mode);
   }
   document.querySelectorAll('.modes button').forEach((b) => (b.onclick = () => go(b.dataset.mode)));
   window.addEventListener('hashchange', () => go(location.hash.slice(1) || 'compare', true));
+
+  /* extra tabs that bring their own panel (see imagetool.js) */
+  window.DiffLensTools = {
+    register(id, title, el, onShow) {
+      el.classList.add('tool');
+      root.appendChild(el);
+      panels[id] = { el, custom: true, title, onShow };
+      if (location.hash.slice(1) === id) go(id, true);
+    },
+    store,
+  };
 
   /* ---------- init ---------- */
   Object.keys(TOOLS).forEach(build);

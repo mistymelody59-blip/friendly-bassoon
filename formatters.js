@@ -295,10 +295,141 @@
     return { text: out.join('\n'), units, errors };
   }
 
+
+  /* ---------- PL/SQL wrap (experimental: reverse of unwrap) ---------- */
+  function sha1(bytes) {
+    const rotl = (x, n) => ((x << n) | (x >>> (32 - n))) >>> 0;
+    const len = bytes.length;
+    const total = (((len + 8) >> 6) + 1) << 6;
+    const m = new Uint8Array(total);
+    m.set(bytes);
+    m[len] = 0x80;
+    const dv = new DataView(m.buffer);
+    dv.setUint32(total - 8, Math.floor((len * 8) / 4294967296));
+    dv.setUint32(total - 4, (len * 8) >>> 0);
+    let h0 = 0x67452301, h1 = 0xefcdab89, h2 = 0x98badcfe, h3 = 0x10325476, h4 = 0xc3d2e1f0;
+    const w = new Uint32Array(80);
+    for (let off = 0; off < total; off += 64) {
+      for (let t = 0; t < 16; t++) w[t] = dv.getUint32(off + t * 4);
+      for (let t = 16; t < 80; t++) w[t] = rotl(w[t - 3] ^ w[t - 8] ^ w[t - 14] ^ w[t - 16], 1);
+      let a = h0, b = h1, c = h2, d = h3, e = h4;
+      for (let t = 0; t < 80; t++) {
+        let f, k;
+        if (t < 20) { f = (b & c) | (~b & d); k = 0x5a827999; }
+        else if (t < 40) { f = b ^ c ^ d; k = 0x6ed9eba1; }
+        else if (t < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8f1bbcdc; }
+        else { f = b ^ c ^ d; k = 0xca62c1d6; }
+        const tmp = (rotl(a, 5) + f + e + k + w[t]) >>> 0;
+        e = d; d = c; c = rotl(b, 30); b = a; a = tmp;
+      }
+      h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0; h4 = (h4 + e) >>> 0;
+    }
+    const out = new Uint8Array(20), ov = new DataView(out.buffer);
+    [h0, h1, h2, h3, h4].forEach((v, i) => ov.setUint32(i * 4, v));
+    return out;
+  }
+
+  async function deflate(u8) {
+    const cs = new CompressionStream('deflate');
+    const w = cs.writable.getWriter();
+    w.write(u8).catch(() => {});
+    w.close().catch(() => {});
+    return new Uint8Array(await new Response(cs.readable).arrayBuffer());
+  }
+
+  function b64encode(u8) {
+    let bin = '';
+    for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    return typeof btoa === 'function' ? btoa(bin) : Buffer.from(u8).toString('base64');
+  }
+
+  /* Remove -- and block comments but keep strings, quoted names, q'[..]' literals and optimizer hints. */
+  function stripComments(s) {
+    let out = '', i = 0;
+    const n = s.length;
+    while (i < n) {
+      const c = s[i];
+      if ((c === 'q' || c === 'Q') && s[i + 1] === "'" && i + 2 < n && (i === 0 || !/[A-Za-z0-9_$#]/.test(s[i - 1])) && !/\s/.test(s[i + 2])) {
+        const open = s[i + 2];
+        const close = ({ '[': ']', '{': '}', '(': ')', '<': '>' })[open] || open;
+        const end = s.indexOf(close + "'", i + 3);
+        if (end >= 0) { out += s.slice(i, end + 2); i = end + 2; continue; }
+      }
+      if (c === "'") {
+        let j = i + 1;
+        while (j < n) { if (s[j] === "'") { if (s[j + 1] === "'") { j += 2; continue; } break; } j++; }
+        out += s.slice(i, j + 1); i = j + 1; continue;
+      }
+      if (c === '"') { let j = s.indexOf('"', i + 1); if (j < 0) j = n - 1; out += s.slice(i, j + 1); i = j + 1; continue; }
+      const lineStart = out.lastIndexOf('\n') + 1;
+      if (c === '-' && s[i + 1] === '-' && s[i + 2] !== '+') {
+        let j = s.indexOf('\n', i); if (j < 0) j = n;
+        if (out.slice(lineStart).trim() === '') { out = out.slice(0, lineStart); i = Math.min(n, j + 1); }
+        else { out = out.replace(/[ \t]+$/, ''); i = j; }
+        continue;
+      }
+      if (c === '/' && s[i + 1] === '*' && s[i + 2] !== '+') {
+        let e = s.indexOf('*/', i + 2); e = e < 0 ? n : e + 2;
+        let nl = s.indexOf('\n', e); if (nl < 0) nl = n;
+        if (out.slice(lineStart).trim() === '' && s.slice(e, nl).trim() === '') { out = out.slice(0, lineStart); i = Math.min(n, nl + 1); }
+        else { i = e; if (/\s$/.test(out) && /^\s/.test(s.slice(e))) i++; }
+        continue;
+      }
+      out += c; i++;
+    }
+    return out;
+  }
+
+  const WRAP_START = /^(\s*create\s+(?:or\s+replace\s+)?(?:(?:non)?editionable\s+)?)(package\s+body|package|procedure|function|type\s+body|type)\s+((?:"[^"]+"|[\w$#]+)(?:\s*\.\s*(?:"[^"]+"|[\w$#]+))?)/i;
+  const hex = (n) => n.toString(16);
+
+  async function wrapUnit(unitText) {
+    const m = WRAP_START.exec(unitText);
+    const prefix = m[1].replace(/^\s+/, '');
+    const kind = m[2].replace(/\s+/g, ' ').toUpperCase();
+    const name = m[3].replace(/\s+/g, '');
+    const payload = unitText.slice(m[1].length).replace(/\s+$/, '');
+    const raw = new TextEncoder().encode(payload + '\n\0');
+    const enc = (await deflate(raw)).map((b) => INVERSE[b]);
+    const body = new Uint8Array(20 + enc.length);
+    body.set(sha1(enc), 0);
+    body.set(enc, 20);
+    const b64 = b64encode(body).match(/.{1,64}/g).join('\n');
+    return [prefix + kind + ' ' + name + ' wrapped', 'a000000', 'b2'].concat(Array(15).fill('abcd'), ['7', hex(raw.length) + ' ' + hex(body.length), b64]).join('\n');
+  }
+
+  async function wrapPlsql(text, o) {
+    o = o || {};
+    const lines = text.replace(/\r\n?/g, '\n').split('\n');
+    const out = [], errors = [], skipped = [];
+    let units = 0;
+    for (let i = 0; i < lines.length;) {
+      const line = lines[i];
+      const m = WRAP_START.exec(line);
+      if (!m || /\bwrapped\s*$/i.test(line)) { out.push(line); i++; continue; }
+      let j = i + 1;
+      while (j < lines.length && lines[j].trim() !== '/' && !/^create\b/i.test(lines[j])) j++;
+      let unit = lines.slice(i, j).join('\n');
+      const label = m[2].replace(/\s+/g, ' ').toUpperCase() + ' ' + m[3];
+      try {
+        if (o.stripComments) unit = stripComments(unit);
+        out.push(await wrapUnit(unit));
+        units++;
+      } catch (e) {
+        errors.push(label + ': ' + e.message);
+        lines.slice(i, j).forEach((l) => out.push(l));
+      }
+      i = j;
+    }
+    // things that were left as-is on purpose (triggers, views, anonymous blocks ...)
+    if (!units && !errors.length) skipped.push('none');
+    return { text: out.join('\n'), units, errors };
+  }
+
   const api = {
     json: { parse: parseJSON, stringify: stringifyJSON },
     xml: { format: formatXML },
-    plsql: { unwrap: unwrapPlsql, tableOk, TABLE, INVERSE, lowerOutsideLiterals },
+    plsql: { unwrap: unwrapPlsql, wrap: wrapPlsql, stripComments, sha1, tableOk, TABLE, INVERSE, lowerOutsideLiterals },
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Formatters = api;
